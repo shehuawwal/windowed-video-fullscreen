@@ -117,7 +117,8 @@
 
   // ---- Behaviour -----------------------------------------------------------
 
-  for (const key of ["enabled", "clickProtection", "convertNative", "ignoreWhileTyping"]) {
+  const CHECKS = ["enabled", "clickProtection", "convertNative", "ignoreWhileTyping", "autoVideoFiles"];
+  for (const key of CHECKS) {
     $("#" + key).addEventListener("change", (e) => save({ [key]: e.target.checked }));
   }
   $("#quality").addEventListener("change", (e) => save({ quality: e.target.value }));
@@ -126,42 +127,52 @@
   }
 
   function renderBehaviour() {
-    for (const key of ["enabled", "clickProtection", "convertNative", "ignoreWhileTyping"]) $("#" + key).checked = settings[key];
+    for (const key of CHECKS) $("#" + key).checked = settings[key];
     for (const radio of document.querySelectorAll('input[name="mode"]')) radio.checked = radio.value === settings.mode;
     $("#quality").value = settings.quality;
   }
 
   // ---- Sites ---------------------------------------------------------------
 
+  // A site is on one list at most: adding it to one takes it off the other.
+  const OTHER = { disabledSites: "alwaysSites", alwaysSites: "disabledSites" };
+  const REMOVE_LABEL = { disabledSites: "Turn back on", alwaysSites: "Stop filling the tab automatically" };
+
   function renderSites() {
-    const list = $("#sites");
-    list.replaceChildren();
-    for (const host of settings.disabledSites) {
-      const li = document.createElement("li");
-      const span = document.createElement("span");
-      span.textContent = host;
-      const rm = document.createElement("button");
-      rm.className = "remove";
-      rm.textContent = "×";
-      rm.setAttribute("aria-label", "Turn back on for " + host);
-      rm.title = "Turn back on";
-      rm.addEventListener("click", () => {
-        save({ disabledSites: settings.disabledSites.filter((h) => h !== host) }).then(renderSites);
-      });
-      li.append(span, rm);
-      list.append(li);
+    for (const key of Object.keys(OTHER)) {
+      const list = $(`ul[data-list="${key}"]`);
+      list.replaceChildren();
+      for (const host of settings[key]) {
+        const li = document.createElement("li");
+        const span = document.createElement("span");
+        span.textContent = host;
+        const rm = document.createElement("button");
+        rm.className = "remove";
+        rm.textContent = "×";
+        rm.setAttribute("aria-label", REMOVE_LABEL[key] + " for " + host);
+        rm.title = REMOVE_LABEL[key];
+        rm.addEventListener("click", () => {
+          save({ [key]: settings[key].filter((h) => h !== host) }).then(renderSites);
+        });
+        li.append(span, rm);
+        list.append(li);
+      }
+      $(`.no-sites[data-list="${key}"]`).hidden = settings[key].length > 0;
     }
-    $("#no-sites").hidden = settings.disabledSites.length > 0;
   }
 
-  $("#add-site").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const input = $("#site-input");
-    const host = WVFS.normalizeHost(input.value);
-    input.value = "";
-    if (!host || settings.disabledSites.includes(host)) return;
-    save({ disabledSites: settings.disabledSites.concat(host) }).then(renderSites);
-  });
+  for (const form of document.querySelectorAll("form.add-site")) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const key = form.dataset.list;
+      const input = $("input", form);
+      const host = WVFS.normalizeHost(input.value);
+      input.value = "";
+      if (!host || settings[key].includes(host)) return;
+      const other = OTHER[key];
+      save({ [key]: settings[key].concat(host), [other]: settings[other].filter((h) => h !== host) }).then(renderSites);
+    });
+  }
 
   // ---- Init ----------------------------------------------------------------
 

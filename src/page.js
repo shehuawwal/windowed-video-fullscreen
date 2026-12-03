@@ -39,6 +39,7 @@
   let settings = {
     enabled: true,
     siteDisabled: false,
+    autoWindow: false, // this site is on the "always fill the tab" list, or this is a video file opened directly
     mode: "inplace",
     clickProtection: true,
     convertNative: true,
@@ -50,6 +51,7 @@
     }
   };
   let parentDisabled = false; // set by the parent frame when the top-level site is disabled
+  let parentAuto = false; // set by the parent frame when its site always fills the tab
 
   const isTop = (() => {
     try {
@@ -511,6 +513,12 @@
     const childWin = state.childWin;
     const scroll = state.scroll;
 
+    // Once a video is left (by you or the site), don't window it again on our own.
+    if (kind === "self" && reason !== "replace" && reason !== "lost") {
+      const v = isVideo(el) ? el : state.target && largestVideo(state.target);
+      if (v) declined.set(v, srcOf(v));
+    }
+
     stopObserver();
     teardown();
     state.childWin = null;
@@ -577,6 +585,62 @@
       }
       exit("lost");
     }, 250);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Always fill the tab: on listed sites and video files opened directly, a
+  // video goes windowed on its own once it has loaded and is on screen.
+  // ---------------------------------------------------------------------------
+
+  const declined = new WeakMap(); // video -> the source it was showing when it was left
+  let autoTimer = 0;
+  let autoHint = null;
+
+  function srcOf(v) {
+    return v.currentSrc || v.srcObject || "";
+  }
+
+  function autoOn() {
+    return (!!settings.autoWindow || parentAuto) && isEnabled();
+  }
+
+  function autoEligible(v) {
+    if (!isVideo(v) || !v.isConnected) return false;
+    if (v.readyState < 1 || !v.videoWidth) return false; // no metadata yet, or sound only
+    if (declined.has(v) && declined.get(v) === srcOf(v)) return false; // left, and still the same video
+    return isVisibleBox(v, 160, 90);
+  }
+
+  function pickAutoVideo() {
+    const list = allVideos(document).filter(autoEligible);
+    list.sort((a, b) => {
+      const pa = !a.paused && !a.ended ? 1 : 0;
+      const pb = !b.paused && !b.ended ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      return area(b) - area(a);
+    });
+    return list[0] || null;
+  }
+
+  function checkAuto() {
+    autoTimer = 0;
+    const hint = autoHint;
+    autoHint = null;
+    if (!autoOn() || state.active) return;
+    const v = hint && autoEligible(hint) ? hint : pickAutoVideo();
+    if (v) enter(v, "self");
+  }
+
+  // Wait a moment so the page can lay the video out, and to batch events.
+  function scheduleAuto(hint) {
+    if (!autoOn() || state.active) return;
+    if (isVideo(hint)) autoHint = hint;
+    if (!autoTimer) autoTimer = setTimeout(checkAuto, 150);
+  }
+
+  // Media events don't bubble, but capture listeners on window still see them.
+  for (const type of ["loadedmetadata", "loadeddata", "playing", "resize"]) {
+    window.addEventListener(type, (e) => scheduleAuto(e.target), { capture: true, passive: true });
   }
 
   // ---------------------------------------------------------------------------
@@ -959,7 +1023,7 @@
   // Frame protocol (window.postMessage)
   //
   // child -> parent: hello | child-enter | child-exit
-  // parent -> child: state {disabled} | parent-exit | toggle
+  // parent -> child: state {disabled, auto} | parent-exit | toggle
   // ---------------------------------------------------------------------------
 
   function postTo(win, msg) {
@@ -968,10 +1032,14 @@
     } catch (_) {}
   }
 
+  function stateMessage() {
+    return { type: "state", disabled: !isEnabled(), auto: autoOn() };
+  }
+
   function broadcastState() {
-    const disabled = !isEnabled();
+    const msg = stateMessage();
     for (const f of document.querySelectorAll("iframe, frame")) {
-      if (f.contentWindow) postTo(f.contentWindow, { type: "state", disabled });
+      if (f.contentWindow) postTo(f.contentWindow, msg);
     }
   }
 
@@ -982,7 +1050,7 @@
 
     switch (d.type) {
       case "hello":
-        if (e.source) postTo(e.source, { type: "state", disabled: !isEnabled() });
+        if (e.source) postTo(e.source, stateMessage());
         break;
       case "child-enter": {
         if (!isEnabled()) break;
@@ -1005,8 +1073,12 @@
       case "state":
         if (fromParent) {
           const was = isEnabled();
+          const wasAuto = autoOn();
           parentDisabled = !!d.disabled;
+          parentAuto = !!d.auto;
           if (was !== isEnabled()) onEnabledChanged();
+          else if (wasAuto !== autoOn()) broadcastState();
+          scheduleAuto();
         }
         break;
     }
@@ -1034,6 +1106,7 @@
     settings = Object.assign({}, settings, next);
     if (was !== isEnabled()) onEnabledChanged();
     else broadcastState();
+    scheduleAuto(); // the video may have loaded before the settings arrived
   });
 
   document.addEventListener(EV_COMMAND, (e) => {

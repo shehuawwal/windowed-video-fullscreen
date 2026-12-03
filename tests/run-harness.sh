@@ -23,7 +23,7 @@ curl -fs -o /dev/null "$URL" || { echo "Test server did not start on port $PORT"
 JSON=""
 for attempt in 1 2 3; do
   OUT=$("$CHROME" --headless=new --disable-gpu --no-first-run --no-sandbox --user-data-dir="$PROFILE/$attempt" \
-    --window-size=1280,800 --virtual-time-budget=15000 --dump-dom "$URL" 2>/dev/null || true)
+    --window-size=1280,800 --virtual-time-budget=30000 --dump-dom "$URL" 2>/dev/null || true)
   JSON=$(printf '%s' "$OUT" | grep -o '<pre id="results">WVFS_RESULTS .*' | sed 's/^<pre id="results">WVFS_RESULTS //; s/<\/pre>.*$//' | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g' || true)
   [[ -n "$JSON" ]] && break
   echo "Attempt $attempt: no results from Chrome, retrying" >&2

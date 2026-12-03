@@ -233,6 +233,79 @@
     await document.exitFullscreen();
     vjsBox.remove();
     delete window.videojs;
+
+    // 13. Always fill the tab: a loaded, visible video goes windowed on its own.
+    await sleep(700);
+    window.scrollTo(0, 0); // only videos on screen go windowed on their own
+    // Fake a loaded video: headless Chrome has no media to decode.
+    const fakeReady = (v, src, w = 640) => {
+      Object.defineProperty(v, "readyState", { configurable: true, value: 4 });
+      Object.defineProperty(v, "videoWidth", { configurable: true, value: w });
+      Object.defineProperty(v, "currentSrc", { configurable: true, value: src });
+      v.dispatchEvent(new Event("loadedmetadata"));
+    };
+    const av = mk('<video muted style="width:400px;height:225px;display:block"></video>');
+    fakeReady(av, "a.mp4");
+    await sleep(300);
+    ok("auto: nothing happens while autoWindow is off", document.fullscreenElement === null);
+
+    settings({ autoWindow: true });
+    await sleep(300);
+    ok("auto: an already-loaded video goes windowed when the setting arrives", document.fullscreenElement === av, JSON.stringify({ fs: document.fullscreenElement && document.fullscreenElement.tagName, r: av.getBoundingClientRect() }));
+    ok("auto: the video fills the viewport", fills(av));
+    key("Escape");
+    ok("auto: Escape exits", document.fullscreenElement === null);
+    av.dispatchEvent(new Event("playing"));
+    await sleep(300);
+    ok("auto: the same video doesn't go windowed again after exiting", document.fullscreenElement === null);
+    fakeReady(av, "b.mp4");
+    await sleep(300);
+    ok("auto: a new video in the same player goes windowed", document.fullscreenElement === av);
+    key("Escape");
+    av.remove();
+
+    const tiny = mk('<video muted style="width:80px;height:45px;display:block"></video>');
+    fakeReady(tiny, "tiny.mp4");
+    const audio = mk('<video muted style="width:400px;height:225px;display:block"></video>');
+    fakeReady(audio, "sound.mp4", 0);
+    await sleep(300);
+    ok("auto: small previews and sound-only media are left alone", document.fullscreenElement === null);
+    const below = document.createElement("video");
+    below.muted = true;
+    below.style.cssText = "width:400px;height:225px;display:block";
+    document.querySelector(".tall").append(below);
+    fakeReady(below, "below.mp4");
+    await sleep(300);
+    ok("auto: a video scrolled out of view is left alone", document.fullscreenElement === null);
+    below.remove();
+    tiny.remove();
+    audio.remove();
+
+    settings({ autoWindow: true, siteDisabled: true });
+    const dv = mk('<video muted style="width:400px;height:225px;display:block"></video>');
+    fakeReady(dv, "d.mp4");
+    await sleep(300);
+    ok("auto: does nothing on a site where the extension is off", document.fullscreenElement === null);
+    settings({ siteDisabled: false });
+    await sleep(300);
+    ok("auto: turning the site back on windows the video", document.fullscreenElement === dv);
+    key("Escape");
+    dv.remove();
+
+    // The parent's "always" setting reaches child frames: the child windows its
+    // video and the parent windows the <iframe>.
+    const cv = fwin.document.getElementById("cv");
+    fakeReady(cv, "child.mp4");
+    await sleep(400);
+    ok("auto: video in a child frame goes windowed", fwin.document.fullscreenElement === cv);
+    ok("auto: ...and the parent windows the iframe", document.fullscreenElement === $("frame") && fills($("frame")));
+    key("Escape");
+    await sleep(100);
+    ok("auto: Escape in the parent exits both", document.fullscreenElement === null && fwin.document.fullscreenElement === null);
+    cv.dispatchEvent(new Event("playing"));
+    await sleep(400);
+    ok("auto: the child video stays put after exiting", document.fullscreenElement === null && fwin.document.fullscreenElement === null);
+    settings({ autoWindow: false });
   } catch (err) {
     ok("harness crashed", false, String(err && err.stack || err));
   }

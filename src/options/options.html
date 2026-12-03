@@ -109,15 +109,37 @@
       </fieldset>
     </section>
 
+    <section aria-labelledby="h-always">
+      <h2 id="h-always">Always fill the tab</h2>
+      <p class="muted small">Videos here go into windowed fullscreen on their own as soon as they load, with no click needed.
+        Press <kbd>Esc</kbd> (or your exit shortcut) to leave; that video then stays put until a new one loads.</p>
+
+      <label class="check">
+        <input type="checkbox" id="autoVideoFiles">
+        <span><strong>Video files opened directly</strong><br>
+          <span class="muted small">Links that go straight to a file such as <code>movie.mp4</code> or <code>movie.mkv</code>, on any site.
+            This only works if the browser plays the file in the tab; if it downloads the file instead, no extension can step in.</span></span>
+      </label>
+
+      <h3>Sites</h3>
+      <p class="muted small">Every video on these sites fills the tab on its own. A domain also covers its subdomains. You can also add a site from the toolbar button.</p>
+      <form class="add-site" data-list="alwaysSites">
+        <input type="text" placeholder="example.com" autocomplete="off" spellcheck="false" aria-label="Domain">
+        <button type="submit">Add</button>
+      </form>
+      <ul class="sites" data-list="alwaysSites"></ul>
+      <p class="muted small no-sites" data-list="alwaysSites">None.</p>
+    </section>
+
     <section aria-labelledby="h-sites">
       <h2 id="h-sites">Sites where it's off</h2>
       <p class="muted small">These sites keep normal fullscreen. A domain also covers its subdomains. You can also switch a site off from the toolbar button.</p>
-      <form id="add-site" class="add-site">
-        <input id="site-input" type="text" placeholder="example.com" autocomplete="off" spellcheck="false" aria-label="Domain">
+      <form class="add-site" data-list="disabledSites">
+        <input type="text" placeholder="example.com" autocomplete="off" spellcheck="false" aria-label="Domain">
         <button type="submit">Add</button>
       </form>
-      <ul id="sites" class="sites"></ul>
-      <p id="no-sites" class="muted small">None.</p>
+      <ul class="sites" data-list="disabledSites"></ul>
+      <p class="muted small no-sites" data-list="disabledSites">None.</p>
     </section>
 
     <footer class="muted small">

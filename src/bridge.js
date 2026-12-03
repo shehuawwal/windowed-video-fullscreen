@@ -11,11 +11,12 @@
   if (!api || !api.storage) return;
 
   const host = location.hostname;
+  const videoFile = WVFS.isVideoFile(location.pathname, document.contentType);
   let current = null;
 
   function send() {
     if (!current) return;
-    document.dispatchEvent(new CustomEvent("wvfs:settings", { detail: JSON.stringify(WVFS.forPage(current, host)) }));
+    document.dispatchEvent(new CustomEvent("wvfs:settings", { detail: JSON.stringify(WVFS.forPage(current, host, videoFile)) }));
   }
 
   function load() {

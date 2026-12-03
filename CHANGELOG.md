@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0 — 2026-12-03
+
+- **Always fill the tab**: add a site from the toolbar button or the settings page, and every video on it goes into windowed fullscreen on its own as soon as it loads, with no click needed. Press Esc to leave; that video stays put until a new one loads.
+- **Video files opened directly** (links ending in `.mp4`, `.mkv`, `.webm`, `.mov` and similar) now fill the tab on their own, on any site. On by default; switch it off in settings. Only works when the browser plays the file in the tab rather than downloading it.
+
 ## 2.1.1 — 2026-11-26
 
 - Video quality is easier to find: it's in the toolbar popup, and has its own section near the top of the settings page.

@@ -18,8 +18,13 @@ var WVFS = (() => {
       toggle: [{ code: "KeyF", key: "F", ctrl: true, shift: true, alt: false, meta: false }],
       exit: [{ code: "Escape", key: "Escape", ctrl: false, shift: false, alt: false, meta: false }]
     },
-    disabledSites: []
+    disabledSites: [],
+    alwaysSites: [], // sites where every video fills the tab on its own
+    autoVideoFiles: true // video files opened directly (….mp4, ….mkv) fill the tab on their own
   });
+
+  // Paths that point straight at a video file rather than at a web page.
+  const VIDEO_FILE = /\.(mp4|m4v|mkv|webm|mov|ogv)$/i;
 
   const QUALITIES = ["", "2160", "1440", "1080", "720", "480", "360"];
 
@@ -61,7 +66,7 @@ var WVFS = (() => {
   function merge(stored) {
     const s = stored && typeof stored === "object" ? stored : {};
     const out = clone(DEFAULTS);
-    for (const k of ["enabled", "clickProtection", "convertNative", "ignoreWhileTyping"]) {
+    for (const k of ["enabled", "clickProtection", "convertNative", "ignoreWhileTyping", "autoVideoFiles"]) {
       if (typeof s[k] === "boolean") out[k] = s[k];
     }
     if (s.mode === "inplace" || s.mode === "overlay") out.mode = s.mode;
@@ -76,14 +81,35 @@ var WVFS = (() => {
     if (Array.isArray(s.disabledSites)) {
       out.disabledSites = Array.from(new Set(s.disabledSites.map(normalizeHost).filter(Boolean)));
     }
+    if (Array.isArray(s.alwaysSites)) {
+      out.alwaysSites = Array.from(new Set(s.alwaysSites.map(normalizeHost).filter(Boolean)));
+    }
     return out;
   }
 
-  // "example.com" in the list also disables "video.example.com".
-  function hostDisabled(host, list) {
+  // "example.com" in a site list also covers "video.example.com".
+  function hostInList(host, list) {
     const h = normalizeHost(host);
     if (!h) return false;
     return (list || []).some((d) => h === d || h.endsWith("." + d));
+  }
+  const hostDisabled = hostInList;
+
+  // A list without the host and without any parent domain entry that covers it.
+  function withoutHost(list, host) {
+    const h = normalizeHost(host);
+    return (list || []).filter((d) => !(h === d || h.endsWith("." + d)));
+  }
+
+  // True for a tab showing a video file directly: the browser's own video page
+  // (content type video/*), or a URL path ending in a video file extension.
+  function isVideoFile(path, contentType) {
+    if (typeof contentType === "string" && /^video\//i.test(contentType)) return true;
+    let p = String(path || "");
+    try {
+      p = decodeURIComponent(p);
+    } catch (_) {}
+    return VIDEO_FILE.test(p);
   }
 
   function sameBinding(a, b) {
@@ -122,11 +148,13 @@ var WVFS = (() => {
     return normalizeBinding({ code: e.code, key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
   }
 
-  // Settings shape handed to page.js (the page world never sees the site list).
-  function forPage(settings, host) {
+  // Settings shape handed to page.js (the page world never sees the site lists).
+  // videoFile: this frame shows a video file directly (see isVideoFile).
+  function forPage(settings, host, videoFile) {
     return {
       enabled: settings.enabled,
-      siteDisabled: hostDisabled(host, settings.disabledSites),
+      siteDisabled: hostInList(host, settings.disabledSites),
+      autoWindow: hostInList(host, settings.alwaysSites) || (!!videoFile && settings.autoVideoFiles),
       mode: settings.mode,
       clickProtection: settings.clickProtection,
       convertNative: settings.convertNative,
@@ -143,6 +171,9 @@ var WVFS = (() => {
     merge,
     normalizeHost,
     hostDisabled,
+    hostInList,
+    withoutHost,
+    isVideoFile,
     sameBinding,
     bindingLabel,
     bindingFromEvent,

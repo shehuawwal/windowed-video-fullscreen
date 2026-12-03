@@ -82,3 +82,40 @@ test("forPage hides the site list and resolves the current host", () => {
   assert.equal("disabledSites" in p, false);
   assert.equal(WVFS.forPage(s, "youtube.com").siteDisabled, false);
 });
+
+test("alwaysSites and autoVideoFiles merge with defaults", () => {
+  const d = WVFS.merge({});
+  assert.deepEqual(d.alwaysSites, []);
+  assert.equal(d.autoVideoFiles, true);
+  const s = WVFS.merge({ alwaysSites: ["https://www.Media.example.com/x", "", "media.example.com"], autoVideoFiles: false });
+  assert.deepEqual(s.alwaysSites, ["media.example.com"]);
+  assert.equal(s.autoVideoFiles, false);
+  assert.equal(WVFS.merge({ autoVideoFiles: "no" }).autoVideoFiles, true);
+});
+
+test("isVideoFile spots direct video links and the browser's video page", () => {
+  assert.equal(WVFS.isVideoFile("/files/movie.mp4"), true);
+  assert.equal(WVFS.isVideoFile("/files/Movie.MKV"), true);
+  assert.equal(WVFS.isVideoFile("/files/My%20Film.webm"), true);
+  assert.equal(WVFS.isVideoFile("/files/bad%E0name.mov"), true);
+  assert.equal(WVFS.isVideoFile("/watch", "text/html"), false);
+  assert.equal(WVFS.isVideoFile("/stream", "video/mp4"), true);
+  assert.equal(WVFS.isVideoFile("/mp4/index.html"), false);
+  assert.equal(WVFS.isVideoFile("/movie.mp4.html"), false);
+  assert.equal(WVFS.isVideoFile(""), false);
+});
+
+test("forPage sets autoWindow from the always list or a video file", () => {
+  const s = WVFS.merge({ alwaysSites: ["media.example.com"] });
+  assert.equal(WVFS.forPage(s, "media.example.com").autoWindow, true);
+  assert.equal(WVFS.forPage(s, "cdn.media.example.com").autoWindow, true);
+  assert.equal(WVFS.forPage(s, "example.com").autoWindow, false);
+  assert.equal(WVFS.forPage(s, "example.com", true).autoWindow, true);
+  assert.equal(WVFS.forPage(WVFS.merge({ autoVideoFiles: false }), "example.com", true).autoWindow, false);
+  assert.equal("alwaysSites" in WVFS.forPage(s, "x"), false);
+});
+
+test("withoutHost drops the host and parent domains that cover it", () => {
+  assert.deepEqual(WVFS.withoutHost(["example.com", "a.b.com", "other.org"], "www.video.example.com"), ["a.b.com", "other.org"]);
+  assert.deepEqual(WVFS.withoutHost(["video.example.com"], "example.com"), ["video.example.com"]);
+});

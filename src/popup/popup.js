@@ -21,8 +21,10 @@
     }
     $("global").checked = settings.enabled;
     $("quality").value = settings.quality;
-    $("site").checked = !WVFS.hostDisabled(host, settings.disabledSites);
+    $("site").checked = !WVFS.hostInList(host, settings.disabledSites);
     $("site").disabled = !host;
+    $("always").checked = WVFS.hostInList(host, settings.alwaysSites);
+    $("always").disabled = !host;
   }
 
   async function status() {
@@ -70,15 +72,33 @@
     $("reload").hidden = false;
   });
 
+  // A site is on one list at most: switching it off stops "always fill the
+  // tab", and "always fill the tab" switches it back on.
   $("site").addEventListener("change", async (e) => {
     const h = WVFS.normalizeHost(host);
     if (!h) return;
-    // Remove the host and any parent domain entry that covers it.
-    let list = settings.disabledSites.filter((d) => !(h === d || h.endsWith("." + d)));
-    if (!e.target.checked) list = list.concat(h);
-    await api.storage.sync.set({ disabledSites: list });
-    settings.disabledSites = list;
+    const patch = { disabledSites: WVFS.withoutHost(settings.disabledSites, h) };
+    if (!e.target.checked) {
+      patch.disabledSites.push(h);
+      patch.alwaysSites = WVFS.withoutHost(settings.alwaysSites, h);
+      $("always").checked = false;
+    }
+    await api.storage.sync.set(patch);
+    Object.assign(settings, patch);
     $("reload").hidden = false;
+  });
+
+  $("always").addEventListener("change", async (e) => {
+    const h = WVFS.normalizeHost(host);
+    if (!h) return;
+    const patch = { alwaysSites: WVFS.withoutHost(settings.alwaysSites, h) };
+    if (e.target.checked) {
+      patch.alwaysSites.push(h);
+      patch.disabledSites = WVFS.withoutHost(settings.disabledSites, h);
+      $("site").checked = true;
+    }
+    await api.storage.sync.set(patch);
+    Object.assign(settings, patch);
   });
 
   $("options").addEventListener("click", () => {
