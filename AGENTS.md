@@ -59,10 +59,11 @@ docs/PLAN.md           roadmap and design decisions
 5. **Re-renders.** While active, a MutationObserver watches for the target being removed. If a new `<video>` shows up within 4 ancestors of the old one, it is windowed instead. Otherwise we exit.
 
 6. **Frames.** Child frames talk to their parent with `window.postMessage` and `{__wvfs: 1, type}` payloads:
-   - child → parent: `hello`, `child-enter`, `child-exit`
+   - child → parent: `hello`, `child-enter`, `child-exit`, `child-input {input, control}`
    - parent → child: `state {disabled}`, `parent-exit`, `toggle`
 
    When a child enters, the parent windows its `<iframe>` element (`kind: "frame"`). The protocol nests to any depth.
+   While windowed, the child reports clicks (and whether they hit a control) and key presses with `child-input`. The parent applies click protection to them, because some embeds make the *parent* page call `exitFullscreen()` when the player inside is clicked (Vimeo's player.js does).
 
 7. **Preferred quality.** No standard API exists, so `qualityAdapters` in page.js has one adapter per player (YouTube `.html5-video-player`, JW Player, Video.js `qualityLevels`, hls.js). Each adapter has `find(video)`, `levels(player)` → `[{id, height}]` and `set(player, level)`. On `enter()` (kind `"self"`), `applyQuality` sets the exact preferred height. If that height isn't offered, it changes nothing. While the player or its levels aren't ready, it retries up to 6 times. hls.js has no instance registry, so page.js wraps `window.Hls` with an accessor and subclasses the constructor to track instances. Add a player by adding an adapter plus a harness case.
 

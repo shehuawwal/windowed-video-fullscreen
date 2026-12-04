@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 — 2026-12-04
+
+- Clicking a video in an embedded player (for example Vimeo videos on KodeKloud) no longer exits windowed fullscreen. The player's own exit button still works.
+
 ## 2.2.0 — 2026-12-03
 
 - **Always fill the tab**: add a site from the toolbar button or the settings page, and every video on it goes into windowed fullscreen on its own as soon as it loads, with no click needed. Press Esc to leave; that video stays put until a new one loads.

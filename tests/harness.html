@@ -157,6 +157,38 @@
     await sleep(100);
     ok("iframe: child exit also restores the parent", document.fullscreenElement === null);
 
+    // 10b. Like Vimeo's player.js: a click inside the embed makes the *parent*
+    // page call exitFullscreen (via a message). Ignored unless a control was clicked.
+    const childVideo = fwin.document.getElementById("cv");
+    const embedExit = (e) => { if (e.data === "embed-exit") document.exitFullscreen(); };
+    window.addEventListener("message", embedExit);
+    const clickInChild = (node) => {
+      node.dispatchEvent(new fwin.MouseEvent("click", { bubbles: true }));
+      window.postMessage("embed-exit", "*"); // arrives after the child's report
+    };
+    await sleep(700);
+    await childVideo.requestFullscreen();
+    await sleep(100);
+    clickInChild(childVideo);
+    await sleep(100);
+    ok("iframe: click on child video doesn't let the parent page exit", document.fullscreenElement === $("frame"));
+    const childBtn = fwin.document.createElement("button");
+    childBtn.setAttribute("aria-label", "Exit full screen");
+    fwin.document.body.append(childBtn);
+    clickInChild(childBtn);
+    await sleep(100);
+    ok("iframe: child's exit button lets the parent page exit", document.fullscreenElement === null && fwin.document.fullscreenElement === null);
+    childBtn.remove();
+    await sleep(700);
+    await childVideo.requestFullscreen();
+    await sleep(100);
+    childVideo.dispatchEvent(new fwin.MouseEvent("click", { bubbles: true }));
+    fwin.document.body.dispatchEvent(new fwin.KeyboardEvent("keydown", { code: "KeyF", key: "f", bubbles: true }));
+    window.postMessage("embed-exit", "*");
+    await sleep(100);
+    ok("iframe: a key press in the child after the click lets the parent page exit", document.fullscreenElement === null);
+    window.removeEventListener("message", embedExit);
+
     // 11. Disabled: falls through to the native API.
     settings({ enabled: false });
     let rejected = false;

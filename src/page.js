@@ -649,12 +649,16 @@
 
   let lastPointer = { t: -Infinity, node: null };
   let lastKey = -Infinity;
+  // The last click inside a windowed child frame, as the child reported it.
+  // The parent never sees those events itself. A key press there clears it.
+  let frameInput = { t: -Infinity, control: false };
 
   for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "touchstart", "touchend"]) {
     window.addEventListener(
       type,
       (e) => {
         lastPointer = { t: performance.now(), node: (e.composedPath && e.composedPath()[0]) || e.target };
+        if (canReportInput()) reportInput("pointer", isControl(lastPointer.node));
       },
       { capture: true, passive: true }
     );
@@ -682,7 +686,13 @@
   }
 
   function shouldIgnorePageExit() {
-    if (!settings.clickProtection || state.kind === "frame") return false;
+    if (!settings.clickProtection) return false;
+    if (state.kind === "frame") {
+      // Some embeds make the parent page exit when the player inside is
+      // clicked (Vimeo's player.js does), so use the child's reported input.
+      if (performance.now() - frameInput.t > CLICK_WINDOW_MS) return false;
+      return !frameInput.control;
+    }
     if (lastKey > lastPointer.t) return false; // a key press (e.g. the site's "f" shortcut) came last
     if (performance.now() - lastPointer.t > CLICK_WINDOW_MS) return false;
     return !isControl(lastPointer.node);
@@ -1002,6 +1012,7 @@
     "keydown",
     (e) => {
       lastKey = performance.now();
+      if (canReportInput()) reportInput("key", false);
       if (e.isComposing || !e.code) return;
       const sc = settings.shortcuts || {};
       if (state.active && (sc.exit || []).some((b) => matches(b, e))) {
@@ -1022,7 +1033,7 @@
   // ---------------------------------------------------------------------------
   // Frame protocol (window.postMessage)
   //
-  // child -> parent: hello | child-enter | child-exit
+  // child -> parent: hello | child-enter | child-exit | child-input {input, control}
   // parent -> child: state {disabled, auto} | parent-exit | toggle
   // ---------------------------------------------------------------------------
 
@@ -1030,6 +1041,16 @@
     try {
       win.postMessage(Object.assign({ [MSG_KEY]: 1 }, msg), "*");
     } catch (_) {}
+  }
+
+  // While windowed, a child frame tells its parent about clicks and key
+  // presses, so the parent's click protection works for exits they cause.
+  function canReportInput() {
+    return !isTop && state.active && state.toldParent;
+  }
+
+  function reportInput(input, control) {
+    postTo(window.parent, { type: "child-input", input, control: !!control });
   }
 
   function stateMessage() {
@@ -1060,6 +1081,13 @@
       }
       case "child-exit":
         if (state.active && state.kind === "frame" && state.childWin === e.source) exit("child");
+        break;
+      case "child-input":
+        if (state.active && state.kind === "frame" && state.childWin === e.source) {
+          if (d.input === "key") frameInput = { t: -Infinity, control: false };
+          else frameInput = { t: performance.now(), control: !!d.control };
+          if (canReportInput()) reportInput(d.input === "key" ? "key" : "pointer", d.control); // pass it up nested frames
+        }
         break;
       case "parent-exit":
         if (fromParent && state.active) {
