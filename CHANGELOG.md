@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2 — 2026-12-06
+
+- The player's controls (play/pause, seek bar, settings) no longer go missing when a video is windowed with the keyboard shortcut, the toolbar button or "always fill the tab". Seen on Vimeo players (for example on KodeKloud) and players built like them.
+
 ## 2.2.1 — 2026-12-04
 
 - Clicking a video in an embedded player (for example Vimeo videos on KodeKloud) no longer exits windowed fullscreen. The player's own exit button still works.

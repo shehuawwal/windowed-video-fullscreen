@@ -201,6 +201,8 @@
     return null;
   }
 
+  const PLAYER_CONTROLS = 'button, [role="button"], [role="slider"], input[type="range"]';
+
   // For a bare <video>, prefer a surrounding player wrapper so the site's own
   // controls (play/pause, timeline, captions) stay visible.
   function findPlayerTarget(el) {
@@ -216,28 +218,34 @@
     ];
     const vr = el.getBoundingClientRect();
     let fallback = el;
+    let hinted = null;
     let node = flatParent(el);
     for (let depth = 0; node && node !== document.body && node !== document.documentElement && depth < 8; depth++) {
       const r = node.getBoundingClientRect();
       // Stop once a wrapper is much bigger than the video: that's page layout, not the player.
       if (vr.width > 0 && vr.height > 0 && (r.width > vr.width * 1.6 || r.height > vr.height * 1.8)) break;
       if (r.width >= 180 && r.height >= 100) {
+        // The closest wrapper holding the player's controls wins. An inner
+        // "video-wrapper" often holds only the picture (Vimeo's .vp-video).
+        if (node.querySelector(PLAYER_CONTROLS)) return node;
         fallback = node;
-        const cls = typeof node.className === "string" ? node.className : "";
-        const hinted =
-          /player|video|media/i.test(cls) ||
-          hintSelectors.some((sel) => {
-            try {
-              return node.matches(sel);
-            } catch (_) {
-              return false;
-            }
-          });
-        if (hinted) return node;
+        if (!hinted) {
+          const cls = typeof node.className === "string" ? node.className : "";
+          const isHinted =
+            /player|video|media/i.test(cls) ||
+            hintSelectors.some((sel) => {
+              try {
+                return node.matches(sel);
+              } catch (_) {
+                return false;
+              }
+            });
+          if (isHinted) hinted = node;
+        }
       }
       node = flatParent(node);
     }
-    return fallback;
+    return hinted || fallback;
   }
 
   // ---------------------------------------------------------------------------

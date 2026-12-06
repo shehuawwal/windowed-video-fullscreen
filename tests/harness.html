@@ -30,6 +30,9 @@
 
 <div class="feed" id="feed3"><div id="slot3"><div class="player" id="p3"><video id="v3" muted></video></div></div></div>
 
+<!-- Like Vimeo: the inner wrapper's class says "video", but the controls are in its parent. -->
+<div class="feed" id="feed4"><div id="p4" style="width:400px;height:225px;position:relative"><div class="vp-video-wrapper"><div class="vp-video"><video id="v4" muted style="width:400px;height:225px;display:block"></video></div></div><div style="position:absolute;bottom:0;left:0"><button id="play4">play</button></div></div></div>
+
 <iframe id="frame" srcdoc='<!doctype html><script src="../src/page.js"></script><style>body{margin:0}video{width:400px;height:225px}</style><video id="cv" muted></video>'></iframe>
 
 <div class="tall"></div>
@@ -126,6 +129,17 @@
     await sleep(400);
     ok("re-render: still active on the new video", document.fullscreenElement === $("v3b"), String(document.fullscreenElement && document.fullscreenElement.id));
     ok("re-render: new video fills the viewport", fills($("v3b")));
+    await sleep(700);
+    await document.exitFullscreen();
+
+    // 8b. A request on a bare <video> windows the wrapper that holds the controls,
+    // not an inner "video" wrapper that holds only the picture.
+    await $("v4").requestFullscreen();
+    ok("bare video: the wrapper with the controls fills the viewport", fills($("p4")), JSON.stringify($("p4").getBoundingClientRect()));
+    ok("bare video: its controls stay on screen", (() => {
+      const r = $("play4").getBoundingClientRect();
+      return r.width > 0 && r.bottom <= innerHeight + 1 && document.elementFromPoint(r.left + 2, r.top + 2) === $("play4");
+    })());
     await sleep(700);
     await document.exitFullscreen();
 
